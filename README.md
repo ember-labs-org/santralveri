@@ -21,8 +21,10 @@ charts, capacity factors and Excel/CSV downloads. A single-page, open-source too
 
 **In short:** you don't need an account and you don't enter any credentials. The site asks a
 small relay server for the data, the relay fetches it from the EPİAŞ Transparency Platform using
-a single account held by Ember, and the numbers come back to your browser. No cookies, no
-analytics, no third-party services, and nothing about you is stored anywhere.
+a single account held by Ember, and the numbers come back to your browser. No cookies, and
+nothing about you is stored anywhere. The Ember Labs version counts visits with Umami, a
+cookieless analytics service that collects no personal data, and loads a few scripts and fonts
+from other sites, all listed under "Don't take our word for it" below.
 
 | Data | Where it lives | For how long |
 |---|---|---|
@@ -31,6 +33,7 @@ analytics, no third-party services, and nothing about you is stored anywhere.
 | Plant list & generation summaries | Your own browser (local cache) | Until you clear it |
 | Public generation data | Shared cache on the relay | 1 hour (recent) / 30 days (past) |
 | Ember's EPİAŞ credentials | Cloudflare's encrypted secret store | Never in the code or this repo |
+| Anonymous usage counts (pages, clicks, country, device type) | Umami, cookieless | Umami's own retention policy |
 
 The relay signs in to EPİAŞ with Ember's own account. That session key is held in memory only and
 is never written to the cache, so it can never be served to anyone. Cached entries hold public
@@ -50,17 +53,17 @@ seconds) and is never stored.
  │ verileri.com │ ◀──────── │ (forwards only)  │ ◀────── │  Platform    │
  └──────────────┘           └──────────────────┘         └──────────────┘
    ▲ all computation          ▲ stores nothing             ▲ source of data
-     happens here               (no storage at all)          (your account)
+     happens here               (no storage at all)          (Ember's account)
 ```
 
 **Why is there a relay at all?** Browsers cannot call the EPİAŞ API directly because of
 cross-origin (CORS) restrictions. So a very small Cloudflare Worker sits in between and does
 nothing but forward the request. Its complete source is in this repository:
-[`worker.js`](worker.js) — 122 lines, no dependencies.
+[`worker.js`](worker.js) — 240 lines, no dependencies.
 
-**Whose data is it?** Yours. Everyone queries with their own EPİAŞ Transparency account and
-their own quota. There is no shared service account, which is precisely why we have no need to
-keep your credentials.
+**Whose account is used?** Ember's. The relay signs in to EPİAŞ with a single account held by
+Ember, kept as an encrypted Cloudflare secret. You never need an EPİAŞ account of your own, and
+we never ask for your credentials.
 
 ---
 
@@ -101,7 +104,10 @@ computer, we recommend using a private/incognito window.
 The entire source of `worker.js` is in this repository and can be read line by line.
 
 **It does:**
-- `/login` → forwards your email and password to EPİAŞ and returns the session key to your browser.
+- `/mode` → tells the page that the relay uses Ember's account, so no sign-in screen is shown.
+- `/login` → a fallback that is not used while Ember's account is set. If Ember's account were
+  ever removed from the relay, the page would ask visitors to sign in with their own EPİAŞ
+  account, and this endpoint would forward their email and password to EPİAŞ.
 - `/epias` → forwards requests to exactly **two** EPİAŞ endpoints (plant list, real-time
   generation). Everything else is refused (allowlist).
 - Sets `Cache-Control: no-store` on responses.
@@ -123,17 +129,20 @@ by itself, and it is used for nothing else.
 ## Don't take our word for it — verify
 
 1. **All source code is here.** The site is a single file ([`index.html`](index.html)); the
-   relay is 122 lines ([`worker.js`](worker.js)). No build step, no dependencies, nothing hidden.
+   relay is 240 lines ([`worker.js`](worker.js)). No build step, no dependencies, nothing hidden.
 2. **Watch the network traffic.** Press `F12` → **Network**. You will see every request the page
-   makes: `licenses.json` (served from this site itself) plus `/mode` and `/epias` on the relay.
-   **No request goes anywhere else.**
+   makes: `licenses.json` (served from this site itself), `/mode` and `/epias` on the relay, and
+   the third-party requests listed in point 5. **No request goes anywhere else.**
 3. **Inspect the storage.** `F12` → **Application** → **Local Storage**: you will find only the
    four keys listed above — no email, no password.
 4. **The browser already enforces it.** The page ships a Content Security Policy whose
-   `connect-src` permits only our own origin and the relay. Even if the code had a flaw, data
-   **technically could not be sent** to any other address.
-5. **No third-party code.** Not a single external script, font or stylesheet is loaded. No ad
-   network, no Google Analytics, no pixels, no beacons, no error-reporting service.
+   `connect-src` permits only our own origin, the relay and Umami. Even if the code had a flaw,
+   data **technically could not be sent** to any other address.
+5. **Third-party code, listed.** The Ember Labs version loads three things from other sites:
+   Umami's script (`cloud.umami.is`, cookieless usage counts with no personal data), the
+   iframe-resizer script from jsDelivr (`cdn.jsdelivr.net`, so the tool fits the Ember Labs page)
+   and the Poppins font from Google Fonts. No ad network, no Google Analytics, no pixels, no
+   error-reporting service.
 6. **Self-host it.** You are free to clone this repository and run it on your own domain with
    your own relay; setup steps are in [`KURULUM.md`](KURULUM.md) (in Turkish). A local stand-in
    for the relay is included for development ([`yerel-test-proxy.py`](yerel-test-proxy.py)).
@@ -146,10 +155,10 @@ There is one data-processing point outside our control: the site is hosted on **
 and the relay runs on **Cloudflare Workers**. Both companies may keep standard connection logs
 (IP address, timestamp, requested URL) as part of their infrastructure. We have no access to
 those logs, they are not part of this project's code, and they are governed by those companies'
-own privacy policies.
+own privacy policies. The same applies to Umami, jsDelivr and Google Fonts, which see your IP
+address when your browser loads their files.
 
-Likewise, EPİAŞ may record the queries made with your own account in their systems — exactly as
-they would if you used the EPİAŞ website directly.
+Likewise, EPİAŞ may record the queries the relay makes with Ember's account in their systems.
 
 ---
 
@@ -157,7 +166,7 @@ they would if you used the EPİAŞ website directly.
 
 - **HTTPS end to end** — enforced on both the site and the relay. The site's certificate comes
   from Let's Encrypt (renewed automatically by GitHub Pages); the relay's is managed by Cloudflare.
-- **Content Security Policy** — the page may only talk to its own origin and the relay.
+- **Content Security Policy** — the page may only talk to its own origin, the relay and Umami.
 - **Endpoint allowlist** — the relay forwards to two EPİAŞ endpoints only.
 - **Origin allowlist** — the relay answers only this project's pages.
 - **Rate limiting** — 120 data requests per minute per visitor; caching means repeat queries never reach EPİAŞ.
@@ -174,7 +183,8 @@ found something is enough to start a private conversation).
 information purposes only. Neither Enerji Piyasaları İşletme A.Ş. nor
 https://elektrikverileri.com accepts any legal liability for any loss or damage that may arise
 from the said data. All content and data presented may be reproduced and used provided that the
-source is cited.
+source is cited. EPİAŞ has given Ember permission to show this data in a public,
+non-commercial tool.
 
 Capacity figures come from the EPDK licence list. This is **not an official EPİAŞ/EPDK website**.
 The generation figures shown are "real-time generation" data and are not the basis for settlement.
@@ -186,6 +196,7 @@ The generation figures shown are "real-time generation" data and are not the bas
 | File | Description |
 |---|---|
 | `index.html` | The entire site (single file, no dependencies) |
+| `analytics.js` | Ember Labs usage tracking (Umami events, no personal data) |
 | `worker.js` | Cloudflare Worker — source of the relay server |
 | `licenses.json` | Capacity table generated from the EPDK licence list |
 | `KURULUM.md` | Setup guide from scratch, in Turkish (Cloudflare + GitHub Pages + DNS) |
@@ -210,8 +221,9 @@ kapasite faktörü ve Excel/CSV indirme. Tek sayfalık, açık kaynak bir araç.
 
 **Özet:** Hesaba ihtiyacınız yok, hiçbir kimlik bilgisi girmiyorsunuz. Site veriyi küçük bir
 aracı sunucudan istiyor; aracı sunucu EPİAŞ Şeffaflık Platformu'ndan Ember'a ait tek bir hesapla
-çekip tarayıcınıza dönüyor. Çerez yok, analitik yok, üçüncü taraf servis yok ve hakkınızda
-hiçbir şey hiçbir yerde saklanmıyor.
+çekip tarayıcınıza dönüyor. Çerez yok ve hakkınızda hiçbir şey hiçbir yerde saklanmıyor.
+Ember Labs sürümü, ziyaretleri çerez kullanmayan ve kişisel veri toplamayan Umami ile sayar ve
+başka sitelerden birkaç script ile font yükler; hepsi aşağıda "Doğrulayın" bölümünde listelenmiştir.
 
 | Veri | Nerede | Ne kadar süreyle |
 |---|---|---|
@@ -220,6 +232,7 @@ hiçbir şey hiçbir yerde saklanmıyor.
 | Santral listesi & üretim özetleri | Kendi tarayıcınız (önbellek) | Siz silene kadar |
 | Kamuya açık üretim verisi | Aracı sunucudaki ortak önbellek | 1 saat (yakın) / 30 gün (geçmiş) |
 | Ember'ın EPİAŞ kimlik bilgileri | Cloudflare şifreli secret deposu | Kodda ve bu depoda asla |
+| Anonim kullanım sayıları (sayfa, tıklama, ülke, cihaz türü) | Umami, çerezsiz | Umami'nin kendi saklama politikası |
 
 Aracı sunucu EPİAŞ'a Ember'ın kendi hesabıyla giriş yapar. Bu oturum anahtarı yalnızca bellekte
 tutulur ve **önbelleğe asla yazılmaz** — önbellekteki içerik başkasına servis edilebileceği için.
@@ -238,16 +251,17 @@ saklanmaz.
  │ verileri.com │ ◀──────── │ (yalnızca iletir)│ ◀────── │ Platformu    │
  └──────────────┘           └──────────────────┘         └──────────────┘
    ▲ tüm hesaplama            ▲ hiçbir şey saklamaz        ▲ verinin kaynağı
-     burada yapılır             (depolama yok)                (sizin hesabınız)
+     burada yapılır             (depolama yok)                (Ember'ın hesabı)
 ```
 
 **Neden bir aracı sunucu var?** Tarayıcılar güvenlik kuralları (CORS) yüzünden EPİAŞ API'sine
 doğrudan istek atamıyor. Bu yüzden araya, isteği yalnızca ileten çok küçük bir Cloudflare
-Worker konuldu. Worker'ın kaynak kodunun tamamı bu depoda: [`worker.js`](worker.js) — 122
+Worker konuldu. Worker'ın kaynak kodunun tamamı bu depoda: [`worker.js`](worker.js) — 240
 satır, bağımlılığı yok.
 
-**Veriyi kim çekiyor?** Siz. Herkes kendi EPİAŞ Şeffaflık hesabıyla, kendi kotasıyla sorgu
-yapar. Bizim bir "servis hesabımız" yok; bu yüzden hesabınızın bilgilerine ihtiyacımız da yok.
+**Hangi hesap kullanılıyor?** Ember'ın. Aracı sunucu EPİAŞ'a Ember'a ait tek bir hesapla giriş
+yapar; bu hesabın bilgileri şifreli bir Cloudflare secret'ı olarak tutulur. Kendi EPİAŞ
+hesabınıza ihtiyacınız yok ve sizden hiçbir kimlik bilgisi istemiyoruz.
 
 ## Bir sorgu nasıl karşılanıyor?
 
@@ -282,7 +296,11 @@ yeterli. Ortak kullanılan bir bilgisayardaysanız gizli/özel pencerede kullanm
 `worker.js` dosyasının tamamı bu depoda, satır satır okunabilir.
 
 **Yapar:**
-- `/login` → e-posta ve şifreyi EPİAŞ'a iletir, dönen oturum anahtarını tarayıcınıza verir.
+- `/mode` → sayfaya aracı sunucunun Ember'ın hesabını kullandığını bildirir; bu yüzden giriş
+  ekranı gösterilmez.
+- `/login` → Ember'ın hesabı tanımlıyken kullanılmayan bir yedek. Ember'ın hesabı aracı
+  sunucudan kaldırılırsa sayfa ziyaretçilerden kendi EPİAŞ hesaplarıyla giriş yapmalarını
+  ister ve bu uç e-posta ve şifrelerini EPİAŞ'a iletir.
 - `/epias` → yalnızca **iki** EPİAŞ ucuna istek iletir: santral listesi ve gerçek zamanlı üretim.
   Başka hiçbir uca izin verilmez (beyaz liste).
 - Yanıtlara `Cache-Control: no-store` başlığı ekler (ara sunucularda önbelleklenmesin diye).
@@ -304,18 +322,21 @@ kendiliğinden düşer, başka hiçbir amaçla kullanılmaz.
 Bu iddiaları kendiniz denetleyebilirsiniz:
 
 1. **Kaynak kodun tamamı burada.** Sitenin kendisi tek dosya ([`index.html`](index.html)),
-   aracı sunucu 122 satır ([`worker.js`](worker.js)). Derleme adımı, paket bağımlılığı,
+   aracı sunucu 240 satır ([`worker.js`](worker.js)). Derleme adımı, paket bağımlılığı,
    gizli kod yok.
 2. **Ağ trafiğini izleyin.** Tarayıcıda `F12` → **Network** sekmesi. Sayfanın yaptığı tüm
-   istekler görünür: `licenses.json` (sitenin kendi dosyası) ve aracı sunucuya giden `/mode`
-   ile `/epias`. **Başka hiçbir adrese istek gitmez.**
+   istekler görünür: `licenses.json` (sitenin kendi dosyası), aracı sunucuya giden `/mode` ile
+   `/epias` ve 5. maddede listelenen üçüncü taraf istekleri. **Başka hiçbir adrese istek gitmez.**
 3. **Depolamayı görün.** `F12` → **Application** → **Local Storage**: yukarıdaki dört anahtar
    dışında bir şey bulamazsınız; e-posta/şifre orada yoktur.
 4. **Tarayıcı zaten engelliyor.** Sayfada bir Content Security Policy (CSP) tanımlı:
-   `connect-src` yalnızca kendi sunucumuza ve aracı sunucuya izin verir. Yani kodda bir açık
+   `connect-src` yalnızca kendi sunucumuza, aracı sunucuya ve Umami'ye izin verir. Yani kodda bir açık
    olsa bile, veriler **başka bir adrese teknik olarak gönderilemez**.
-5. **Üçüncü taraf kod yok.** Sayfada dışarıdan yüklenen tek bir script, font veya stil dosyası
-   yoktur; reklam ağı, Google Analytics, piksel, beacon, hata izleme servisi yoktur.
+5. **Üçüncü taraf kod, listelenmiş haliyle.** Ember Labs sürümü başka sitelerden üç şey yükler:
+   Umami script'i (`cloud.umami.is`; çerezsiz, kişisel veri içermeyen kullanım sayıları),
+   jsDelivr'den iframe-resizer script'i (`cdn.jsdelivr.net`; aracın Ember Labs sayfasına
+   sığması için) ve Google Fonts'tan Poppins fontu. Reklam ağı, Google Analytics, piksel veya
+   hata izleme servisi yoktur.
 6. **Kendiniz barındırın.** İsterseniz bu depoyu kopyalayıp kendi alan adınızda ve kendi
    aracı sunucunuzla çalıştırabilirsiniz; kurulum adımları [`KURULUM.md`](KURULUM.md) dosyasında.
    Geliştirme için aracı sunucunun yerel bir taklidi de depoda
@@ -328,15 +349,17 @@ Site **GitHub Pages** üzerinde barındırılıyor, aracı sunucu **Cloudflare W
 çalışıyor. Her iki şirket de kendi altyapılarında standart bağlantı kayıtları (IP adresi,
 tarih, istenen adres gibi) tutabilir. Bu kayıtlara bizim erişimimiz yoktur ve bunlar bu
 projenin kodunun bir parçası değildir; ilgili şirketlerin kendi gizlilik politikalarına tabidir.
+Aynısı, tarayıcınız dosyalarını yüklerken IP adresinizi gören Umami, jsDelivr ve Google Fonts
+için de geçerlidir.
 
-Aynı şekilde EPİAŞ, kendi hesabınızla yaptığınız sorguları kendi sistemlerinde kaydedebilir —
-tıpkı EPİAŞ'ın sitesine doğrudan girdiğinizdeki gibi.
+Aynı şekilde EPİAŞ, aracı sunucunun Ember'ın hesabıyla yaptığı sorguları kendi sistemlerinde
+kaydedebilir.
 
 ## Güvenlik önlemleri
 
 - **Uçtan uca HTTPS** — hem sitede hem aracı sunucuda zorunlu. Site sertifikası Let's Encrypt
   (GitHub Pages tarafından otomatik yenilenir), aracı sunucununki Cloudflare tarafından yönetilir.
-- **Content Security Policy** — sayfa yalnızca kendi kaynağı ve aracı sunucu ile konuşabilir.
+- **Content Security Policy** — sayfa yalnızca kendi kaynağı, aracı sunucu ve Umami ile konuşabilir.
 - **Uç beyaz listesi** — aracı sunucu yalnızca iki EPİAŞ ucuna istek iletir.
 - **Origin beyaz listesi** — aracı sunucu yalnızca bu projenin sayfalarına yanıt verir.
 - **Hız sınırı** — ziyaretçi başına dakikada 120 veri isteği; önbellek sayesinde tekrar eden sorgular EPİAŞ'a hiç gitmez.
@@ -351,7 +374,8 @@ paylaşmadan önce iletişime geçmeniz yeterlidir).
 bilgilendirme amaçlı olup söz konusu verilerden kaynaklanabilecek kayıp ve zararlardan dolayı
 Enerji Piyasaları İşletme A.Ş. veya https://elektrikverileri.com hukuken sorumluluk kabul
 etmez. Sunulan tüm içerik ve veriler kaynak gösterilmek suretiyle çoğaltılabilir ve
-kullanılabilir.
+kullanılabilir. EPİAŞ, Ember'a bu verileri kamuya açık ve ticari olmayan bir araçta gösterme
+izni vermiştir.
 
 Kapasite bilgileri EPDK lisans listesinden alınmıştır. Bu site **resmî bir EPİAŞ/EPDK sitesi
 değildir**. Gösterilen üretim verisi "gerçek zamanlı üretim" verisidir; uzlaştırmaya esas
@@ -362,6 +386,7 @@ değildir.
 | Dosya | Açıklama |
 |---|---|
 | `index.html` | Sitenin tamamı (tek dosya, bağımlılıksız) |
+| `analytics.js` | Ember Labs kullanım takibi (Umami olayları, kişisel veri yok) |
 | `worker.js` | Cloudflare Worker — aracı sunucu kaynak kodu |
 | `licenses.json` | EPDK lisans listesinden üretilen kapasite tablosu |
 | `KURULUM.md` | Sıfırdan kurulum rehberi (Cloudflare + GitHub Pages + DNS) |
