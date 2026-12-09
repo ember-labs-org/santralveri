@@ -9,6 +9,14 @@ charts, capacity factors and Excel/CSV downloads. A single-page, open-source too
 
 ---
 
+## Owner
+
+| Role | Person |
+| :-- | :-- |
+| Owner | Bahadır Gümüş |
+| Backup | Carla Brown |
+| Team | Europe |
+
 ## 🔒 Privacy: you don't sign in, and nothing about you is stored
 
 **In short:** you don't need an account and you don't enter any credentials. The site asks a
