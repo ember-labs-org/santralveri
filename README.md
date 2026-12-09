@@ -392,3 +392,15 @@ değildir.
 | `KURULUM.md` | Sıfırdan kurulum rehberi (Cloudflare + GitHub Pages + DNS) |
 | `yerel-test-proxy.py` | Yerel geliştirme için aracı sunucunun Python taklidi |
 | `CNAME` | GitHub Pages alan adı ayarı |
+
+## Disclosure of AI use
+
+> **Draft for the owner to confirm.** Edit the second line so it says what AI and people each did on this tool, copy the statement into the tool's methodology or info panel, then delete this note.
+
+**Disclosure of AI use**  
+Front-end designed with AI. Data and methodology curated and verified by humans.  
+As per Ember's AI use policy, responsibility for the quality and accuracy of the output lies with the author.
+
+**Yapay zekâ kullanımının açıklanması**  
+Ön yüz yapay zekâ ile tasarlandı. Veriler ve yöntem insanlar tarafından derlenip doğrulandı.  
+Ember'ın yapay zekâ kullanım politikası uyarınca çıktının kalitesi ve doğruluğu konusundaki sorumluluk yazara aittir.
